@@ -1,0 +1,132 @@
+---
+title: "Prévision de séries temporelles économiques — Côte d'Ivoire"
+author: "KANDO Tchêtoho Gnantin Grace Andrée-Emmanuela"
+date: "`r Sys.Date()`"
+output: html_document
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+## Introduction
+
+Ce projet analyse et prévoit deux indicateurs macroéconomiques 
+de la Côte d'Ivoire : le taux de croissance du PIB et le taux 
+de chômage, sur la période 1990-2022, avec des prévisions 
+jusqu'en 2036. Les données sont extraites directement depuis 
+la base de données de la Banque Mondiale via le package WDI.
+
+## Chargement des packages
+```{r packages}
+library(WDI)
+library(forecast)
+library(ggplot2)
+library(dplyr)
+library(tseries)
+```
+
+## Importation des données
+```{r donnees}
+pib_data <- WDI(
+  country = "CI",
+  indicator = "NY.GDP.MKTP.KD.ZG",
+  start = 1990,
+  end = 2022
+)
+
+chomage_data <- WDI(
+  country = "CI",
+  indicator = "SL.UEM.TOTL.ZS",
+  start = 1990,
+  end = 2022
+)
+```
+
+## Nettoyage des données
+```{r nettoyage}
+pib <- pib_data %>%
+  arrange(year) %>%
+  select(year, NY.GDP.MKTP.KD.ZG) %>%
+  rename(taux_croissance = NY.GDP.MKTP.KD.ZG) %>%
+  na.omit()
+
+chomage <- chomage_data %>%
+  arrange(year) %>%
+  select(year, SL.UEM.TOTL.ZS) %>%
+  rename(taux_chomage = SL.UEM.TOTL.ZS) %>%
+  na.omit()
+
+pib_ts <- ts(pib$taux_croissance, start = min(pib$year), frequency = 1)
+chomage_ts <- ts(chomage$taux_chomage, start = min(chomage$year), frequency = 1)
+```
+
+## Analyse exploratoire
+```{r exploration}
+autoplot(pib_ts) +
+  ggtitle("Taux de croissance du PIB - Côte d'Ivoire (1990-2022)") +
+  xlab("Année") + ylab("Taux de croissance (%)") +
+  theme_minimal()
+
+autoplot(chomage_ts) +
+  ggtitle("Taux de chômage - Côte d'Ivoire (1990-2022)") +
+  xlab("Année") + ylab("Taux de chômage (%)") +
+  theme_minimal()
+```
+
+## Test de stationnarité (ADF)
+```{r stationnarite}
+cat("=== Test ADF - PIB ===\n")
+adf.test(pib_ts)
+
+cat("=== Test ADF - Chômage ===\n")
+adf.test(chomage_ts)
+```
+
+## Modélisation ARIMA
+```{r arima}
+modele_pib <- auto.arima(pib_ts, seasonal = FALSE,
+                          stepwise = FALSE,
+                          approximation = FALSE)
+
+modele_chomage <- auto.arima(chomage_ts, seasonal = FALSE,
+                              stepwise = FALSE,
+                              approximation = FALSE)
+
+summary(modele_pib)
+summary(modele_chomage)
+```
+
+## Vérification des résidus
+```{r residus}
+checkresiduals(modele_pib)
+checkresiduals(modele_chomage)
+```
+
+## Prévisions 2023-2036
+```{r previsions}
+prev_pib <- forecast(modele_pib, h = 14)
+prev_chomage <- forecast(modele_chomage, h = 14)
+
+autoplot(prev_pib) +
+  ggtitle("Prévision du taux de croissance du PIB - Côte d'Ivoire") +
+  xlab("Année") + ylab("Taux de croissance (%)") +
+  theme_minimal()
+
+autoplot(prev_chomage) +
+  ggtitle("Prévision du taux de chômage - Côte d'Ivoire") +
+  xlab("Année") + ylab("Taux de chômage (%)") +
+  theme_minimal()
+
+print(prev_pib)
+print(prev_chomage)
+```
+
+## Conclusion
+
+Les deux séries suivent un modèle ARIMA(0,1,1). Le PIB affiche 
+une volatilité importante reflétant les chocs économiques 
+(crise post-électorale 2011, COVID-19). Le modèle prédit une 
+stabilisation autour de la moyenne récente avec des intervalles 
+de confiance qui s'élargissent progressivement. Le taux de 
+chômage montre une tendance plus stable depuis 2015, et le 
+modèle confirme cette stabilisation à moyen terme.
